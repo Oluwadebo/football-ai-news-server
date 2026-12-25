@@ -82,7 +82,7 @@ async function fetchAndScoreNews(dynamicPlayers = [], dynamicClubs = []) {
         "&amp;",
       );
       
-      const feed = await parser.parseURL(url);
+      const feed = await parser.parseString(cleanedXml);
 
       for (const entry of feed.items || []) {
         if (seenTitles.has(entry.title)) continue;

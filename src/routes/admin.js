@@ -5,22 +5,7 @@ const Article = require("../models/Article");
 const PendingNews = require("../models/PendingNews");
 const { runAutomationCycle } = require("../jobs/automationJob");
 const { setAutomation, getAutomation } = require("../config/automationState");
-
-const ADMIN_PASSWORD = "footyai2025"; // Change this in production
-
-const checkAdmin = (req, res, next) => {
-  const auth = req.headers.authorization;
-  if (
-    !auth ||
-    auth !==
-      `Basic ${Buffer.from(`admin:${ADMIN_PASSWORD}`).toString("base64")}`
-  ) {
-    return res
-      .status(401)
-      .json({ error: "Unauthorized – invalid credentials" });
-  }
-  next();
-};
+const checkAdmin = require("../middleware/adminAuth");
 
 router.use(checkAdmin);
 
@@ -118,21 +103,32 @@ router.post("/publish-pending/:id", async (req, res) => {
 });
 
 // Toggle automation
-router.post("/toggle-automation", (req, res) => {
+router.post("/toggle-automation", async (req, res) => {
   const { enabled } = req.body;
   if (typeof enabled !== "boolean") {
     return res.status(400).json({ error: "'enabled' must be boolean" });
   }
-  setAutomation(enabled);
-  res.json({ success: true, automationEnabled: enabled });
+
+  try {
+    await setAutomation(enabled);
+    res.json({ success: true, automationEnabled: enabled });
+  } catch (err) {
+    console.error("Failed to update automation setting:", err);
+    res.status(500).json({ error: "Failed to update automation setting" });
+  }
 });
 
 // Get automation status
-router.get("/automation-status", (req, res) => {
-  res.json({
-    automationEnabled: getAutomation(),
-    serverTime: new Date().toISOString(),
-  });
+router.get("/automation-status", async (req, res) => {
+  try {
+    res.json({
+      automationEnabled: await getAutomation(),
+      serverTime: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("Failed to read automation setting:", err);
+    res.status(500).json({ error: "Failed to read automation setting" });
+  }
 });
 
 // Manual trigger

@@ -13,7 +13,7 @@ const articleSchema = new mongoose.Schema(
     publishedAt: { type: Date, default: Date.now },
     eventType: {
       type: String,
-      enum: ["transfer", "match", "club", "rumors", "update"],
+      enum: ["transfer", "match", "club", "rumors", "update", "news"],
     },
     tags: [String],
     isTrending: { type: Boolean, default: false },

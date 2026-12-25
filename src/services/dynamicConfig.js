@@ -1,14 +1,6 @@
 // src/services/dynamicConfig.js
 const axios = require("axios");
-const mongoose = require("mongoose");
-
-// Schema to store our auto-updated lists
-const ConfigSchema = new mongoose.Schema({
-  key: { type: String, unique: true }, // "STAR_PLAYERS" or "MAJOR_CLUBS"
-  values: [String],
-  lastUpdated: Date,
-});
-const DynamicConfig = mongoose.model("DynamicConfig", ConfigSchema);
+const DynamicConfig = require("../models/DynamicConfig");
 
 async function syncFootballTargets() {
   try {

@@ -1,6 +1,7 @@
 // src/routes/articles.js
 const express = require("express");
 const Article = require("../models/Article");
+const checkAdmin = require("../middleware/adminAuth");
 const router = express.Router();
 
 // GET /api/articles?page=1&limit=12
@@ -67,7 +68,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // Add this route in articles.js
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", checkAdmin, async (req, res) => {
   try {
     const deleted = await Article.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: "Article not found" });

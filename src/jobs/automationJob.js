@@ -11,7 +11,7 @@ const { getLiveTargets } = require("../services/dynamicConfig");
 async function runAutomationCycle() {
   try {
     const { players, clubs } = await getLiveTargets();
-    const rawItems = await fetchAndScoreNews();
+    const rawItems = await fetchAndScoreNews(players, clubs);
     if (!rawItems || rawItems.length === 0) return;
 
     for (const raw of rawItems) {
@@ -21,19 +21,19 @@ async function runAutomationCycle() {
 
         const generated = await generateFullArticle(raw);
 
-       let finalImageUrl;
-       if (
-         raw.imageUrl &&
-         (raw.imageUrl.includes("unsplash.com") ||
-           raw.imageUrl.includes("cloudinary.com"))
-       ) {
-         finalImageUrl = raw.imageUrl;
-       } else {
-         finalImageUrl = await generateAndUploadImage(
-           generated.title || raw.title,
-           generated.eventType,
-         );
-       }
+        let finalImageUrl;
+        if (
+          raw.imageUrl &&
+          (raw.imageUrl.includes("unsplash.com") ||
+            raw.imageUrl.includes("cloudinary.com"))
+        ) {
+          finalImageUrl = raw.imageUrl;
+        } else {
+          finalImageUrl = await generateAndUploadImage(
+            generated.title || raw.title,
+            generated.eventType,
+          );
+        }
 
         const article = new Article({
           title: generated.title || raw.title,
@@ -43,7 +43,7 @@ async function runAutomationCycle() {
             .replace(/^-|-$/g, ""),
           summary: generated.summary,
           content: generated.content,
-          imageUrl,
+          imageUrl: finalImageUrl,
           eventType: generated.eventType || "news",
           tags: generated.tags || ["LATEST"],
           score: raw.score || 0,

@@ -2,10 +2,6 @@
 require("dotenv").config();
 const path = require("path");
 
-const dns = require("dns");
-dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
-dns.setDefaultResultOrder("ipv4first");
-
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
@@ -74,18 +70,23 @@ app.use("/api/admin", adminRoutes);
 app.use("/api", discoverRoutes);
 
 // CORS
-app.get("/", (req, res) => {
-  res.json({
-    message: "Football AI News API Server",
-    status: "running",
-    automation: getAutomation() ? "ENABLED" : "DISABLED",
-    endpoints: [
-      "/api/articles",
-      "/api/admin",
-      "/api/standings",
-      "/api/discover-news",
-    ],
-  });
+app.get("/", async (req, res) => {
+  try {
+    res.json({
+      message: "Football AI News API Server",
+      status: "running",
+      automation: (await getAutomation()) ? "ENABLED" : "DISABLED",
+      endpoints: [
+        "/api/articles",
+        "/api/admin",
+        "/api/standings",
+        "/api/discover-news",
+      ],
+    });
+  } catch (err) {
+    console.error("Server status route error:", err);
+    res.status(500).json({ error: "Failed to fetch server status" });
+  }
 });
 // if (process.env.NODE_ENV === "production") {
 //   const distPath = path.join(__dirname, "../frontend/dist");
@@ -127,6 +128,10 @@ app.get("/", (req, res) => {
 
 // MongoDB Connection with better options
 const connectDB = async (retries = 3) => {
+  if (!process.env.MONGODB_URI) {
+    throw new Error("MONGODB_URI is not configured");
+  }
+
   while (retries) {
     try {
       await mongoose.connect(process.env.MONGODB_URI, {
@@ -144,59 +149,68 @@ const connectDB = async (retries = 3) => {
       );
       retries -= 1;
       if (retries === 0) {
-        console.error("Max retries reached. Exiting...");
-        process.exit(1);
+        throw err;
       }
       await new Promise((res) => setTimeout(res, 5000));
     }
   }
 };
 
-connectDB();
+const PORT = process.env.PORT || 5000;
+let server;
+
+async function startServer() {
+  await connectDB();
+  const automationEnabled = await getAutomation();
+
+  server = app.listen(PORT, () => {
+    console.log(`🚀 Server running on http://localhost:${PORT}`);
+    console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
+    console.log(`Automation: ${automationEnabled ? "ENABLED" : "DISABLED"}`);
+  });
+
+  cron.schedule("0 * * * *", async () => {
+    try {
+      if (!(await getAutomation())) {
+        console.log("⏸️ Automation disabled → skipping cycle");
+        return;
+      }
+
+      console.log(`[${new Date().toISOString()}] Starting automated news cycle...`);
+      await runAutomationCycle();
+      console.log("✅ News cycle completed successfully");
+    } catch (err) {
+      console.error("❌ News cycle failed:", err.message);
+    }
+  });
+
+  setTimeout(async () => {
+    try {
+      if (!(await getAutomation())) return;
+
+      console.log("🔄 Syncing football targets...");
+      await syncFootballTargets();
+
+      console.log("🚀 Running initial news cycle...");
+      await runAutomationCycle();
+    } catch (err) {
+      console.error("❌ Initial automation failed:", err.message);
+    }
+  }, 8000);
+}
+
+startServer().catch((err) => {
+  console.error("❌ Server startup failed:", err.message);
+  process.exitCode = 1;
+});
 
 process.on("SIGTERM", async () => {
   console.log("SIGTERM received, shutting down gracefully");
+  if (server) {
+    await new Promise((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  }
   await mongoose.connection.close();
   process.exit(0);
-});
-
-cron.schedule("0 * * * *", async () => {
-  if (!getAutomation()) {
-    console.log("⏸️ Automation disabled → skipping cycle");
-    return;
-  }
-
-  console.log(`[${new Date().toISOString()}] Starting automated news cycle...`);
-  try {
-    await runAutomationCycle();
-    console.log("✅ News cycle completed successfully");
-  } catch (err) {
-    console.error("❌ News cycle failed:", err.message);
-  }
-});
-
-// Initial run after startup
-setTimeout(async () => {
-  if (getAutomation()) {
-    console.log("🔄 Syncing football targets...");
-    try {
-      await syncFootballTargets();
-    } catch (err) {
-      console.error("⚠️ Target sync failed:", err.message);
-    }
-
-    console.log("🚀 Running initial news cycle...");
-    try {
-      await runAutomationCycle();
-    } catch (err) {
-      console.error("❌ Initial cycle failed:", err.message);
-    }
-  }
-}, 8000);
-
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`🚀 Server running on http://localhost:${PORT}`);
-  console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
-  console.log(`Automation: ${getAutomation() ? "ENABLED" : "DISABLED"}`);
 });
