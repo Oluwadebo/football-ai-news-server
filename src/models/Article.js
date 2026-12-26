@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { FOOTBALL_IMAGE_FALLBACK } = require("../config/articleImages");
 
 const articleSchema = new mongoose.Schema(
   {
@@ -8,7 +9,7 @@ const articleSchema = new mongoose.Schema(
     content: { type: String, required: true },
     imageUrl: {
       type: String,
-      default: "https://placehold.co/1200x675/000000/FFFFFF?text=PitchPulse",
+      default: FOOTBALL_IMAGE_FALLBACK,
     },
     publishedAt: { type: Date, default: Date.now },
     eventType: {

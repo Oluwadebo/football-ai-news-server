@@ -1,9 +1,12 @@
 // src/services/articleGenerator.js
 const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { GoogleGenAI } = require("@google/genai");
 const cloudinary = require("cloudinary").v2;
-const axios = require("axios");
+const { FOOTBALL_IMAGE_FALLBACK } = require("../config/articleImages");
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const imageGenAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const imageModel = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-3";
 
 // Configure Cloudinary
 cloudinary.config({
@@ -13,7 +16,7 @@ cloudinary.config({
 });
 
 async function generateFullArticle(rawItem) {
-  const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
   const prompt = `
 You are a professional football journalist. Write in an engaging, dramatic style like Fabrizio Romano or Sky Sports.
@@ -72,26 +75,19 @@ Return valid JSON only:
   }
 }
 
-// Better image prompt + Cloudinary upload
 async function generateAndUploadImage(title, eventType) {
-  const shortTitle = title
-    .split(" ")
-    .slice(0, 7)
-    .join(" ")
-    .replace(/[^a-zA-Z0-9 ]/g, "");
-  const prompt = generateImagePrompt(shortTitle, eventType);
-  const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1200&height=675&nologo=true&seed=${Date.now()}&enhance=true`;
-
   try {
-    // For now, we use a better placeholder. Later replace with real AI image gen (Flux/Grok Imagine)
-    const response = await axios.get(imageUrl, {
-      responseType: "arraybuffer",
-      timeout: 20000, // 20 second timeout
+    const interaction = await imageGenAI.interactions.create({
+      model: imageModel,
+      input: generateImagePrompt(title, eventType),
     });
+    const imageData = interaction.output_image?.data;
+    if (!imageData) {
+      throw new Error("Gemini returned no generated image data");
+    }
 
-    const buffer = Buffer.from(response.data, "binary");
-
-    return new Promise((resolve, reject) => {
+    const buffer = Buffer.from(imageData, "base64");
+    const imageUrl = await new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
           folder: "football-news",
@@ -103,30 +99,23 @@ async function generateAndUploadImage(title, eventType) {
         },
         (error, result) => {
           if (error) reject(error);
-          else resolve(result.secure_url);
+          else if (result?.secure_url) resolve(result.secure_url);
+          else reject(new Error("Cloudinary returned no image URL"));
         },
       );
       uploadStream.end(buffer);
     });
 
-    console.log(`✅ Generated image for: ${title.substring(0, 50)}...`);
-
-    // const uploadResult = await cloudinary.uploader.upload(
-    //   `https://picsum.photos/seed/${encodeURIComponent(title)}/1200/675`,
-    //   {
-    //     folder: "football-news",
-    //     transformation: [{ width: 1200, height: 675, crop: "fill" }],
-    //   },
-    // );
-
-    // return uploadResult.secure_url;
+    console.log(
+      `✅ Generated and uploaded image for: ${title.substring(0, 50)}...`,
+    );
+    return imageUrl;
   } catch (err) {
-    // console.error("Cloudinary upload failed:", err);
-    console.error("❌ Image generation failed:", err.message);
-    // Ultimate fallback - direct Pollinations URL (no Cloudinary)
-    // return `https://image.pollinations.ai/prompt/${encodeURIComponent(shortTitle)}?width=1200&height=675&nologo=true`;
-    return `https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=1200&h=675`;
-    // return `https://picsum.photos/seed/${encodeURIComponent(title)}/1200/675`;
+    console.error(
+      `❌ Gemini image generation or Cloudinary upload failed (${imageModel}):`,
+      err.message,
+    );
+    return FOOTBALL_IMAGE_FALLBACK;
   }
 }
 
@@ -148,14 +137,17 @@ async function generateAndUploadImage(title, eventType) {
 //   return `${base}, related to: ${cleanTitle}, vibrant colors, dynamic composition, sports journalism style, 16:9 aspect ratio`;
 // }
 function generateImagePrompt(title, eventType) {
-  const themes = {
-    transfer: "footballer signing contract, dramatic club colors, stadium",
-    match: "intense football match action, stadium lights, players competing",
-    club: "football team celebrate, modern sports graphic, club colors",
-    news: "professional sports news studio, high quality photography",
+  const scenes = {
+    transfer: "a football transfer story, with a player arriving at a stadium",
+    match: "a live football match with players competing for the ball",
+    club: "football players training or celebrating at their club stadium",
+    rumors: "a dramatic but realistic football transfer-news scene",
   };
-  const base = themes[eventType] || themes.news;
-  return `${base}, ${title}, cinematic lighting, 8k`;
+  const story = String(title || "football news").trim().slice(0, 200);
+  const scene =
+    scenes[eventType] || "a football match at a professional stadium";
+
+  return `Create a realistic editorial sports photograph for this football news story: "${story}". Show ${scene}. The image must clearly depict association football and be relevant to the headline. Wide 16:9 composition, natural stadium lighting, professional sports photography. Do not show unrelated subjects, text, badges, team logos, or watermarks.`;
 }
 
 module.exports = {

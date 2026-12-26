@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 const Article = require("../models/Article");
 const PendingNews = require("../models/PendingNews");
+const { FOOTBALL_IMAGE_FALLBACK } = require("../config/articleImages");
 const { runAutomationCycle } = require("../jobs/automationJob");
 const { setAutomation, getAutomation } = require("../config/automationState");
 const checkAdmin = require("../middleware/adminAuth");
@@ -81,7 +82,7 @@ router.post("/publish-pending/:id", async (req, res) => {
       content:
         pending.content +
         "\n\n[PROCESSED BY PITCHPULSE AGENT]: Deep tactical analysis currently being updated based on real-time data feeds.",
-      imageUrl: `https://picsum.photos/seed/${encodeURIComponent(pending.title)}/1200/675`,
+      imageUrl: FOOTBALL_IMAGE_FALLBACK,
       eventType: pending.score >= 8 ? "transfer" : "club",
       tags: ["football", pending.source?.toLowerCase() || "news"],
       publishedAt: new Date(),
